@@ -47,3 +47,8 @@ Este proyecto se desarrolla de manera independiente y no requiere Sunnify.
 ## Contacto
 
 Los usos permitidos por GPL-3.0-only no requieren autorizacion adicional. Para solicitudes fuera del alcance de la licencia, permisos especiales o consultas sobre la identidad visual de SpoMusic, escribe a **bmw16bmx@gmail.com**.
+
+## Reportar errores
+
+- Abre un reporte en [GitHub Issues](https://github.com/fael001/SpoMusic/issues) con la versión de SpoMusic, sistema operativo, pasos para reproducir el problema y mensaje de error. No publiques contraseñas, credenciales, rutas privadas ni datos personales.
+- Si el reporte contiene detalles sensibles, elimínalos antes de compartirlos o escribe de forma privada a **bmw16bmx@gmail.com**.
