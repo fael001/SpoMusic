@@ -1,0 +1,49 @@
+# SpoMusic 0.2.1.5 — Edición Visual
+
+![SpoMusic](art/word.png)
+
+Aplicación de escritorio independiente de FaelWTF para Windows. Esta publicación conserva el código de la versión de la emisora (edición visual con corrección de red/HTTPS), sus recursos gráficos y las pruebas disponibles.
+
+## Funciones
+
+- Interfaz grafito/violeta, selección de pistas, metadatos y vista previa de carátulas.
+- Conversión y etiquetado de audio local (MP3, M4A, Opus, FLAC y WAV), registro de archivos y respaldo de etiquetas.
+- Consulta de fichas públicas de Spotify y opción de usar fuentes permitidas. El motor conserva la validación HTTPS y la comprobación de coincidencias.
+
+**Uso responsable:** utiliza exclusivamente archivos propios, de dominio público o para los que dispongas de autorización de descarga y conversión, y respeta las condiciones de cada plataforma. El acceso a metadatos no otorga derechos sobre las grabaciones, portadas ni letras. La aplicación no es un servicio de Spotify ni de YouTube.
+
+## Ejecutar desde el código fuente
+
+Windows x64; Python 3.11 o posterior. En PowerShell, dentro del repositorio:
+
+    python -m venv .entorno
+    .\.entorno\Scripts\python.exe -m pip install -r requirements.lock.txt
+    .\.entorno\Scripts\python.exe consola.py diagnostico
+    .\.entorno\Scripts\python.exe fael.py
+
+También puedes usar INSTALAR.cmd (instalación con rangos de versiones) y ABRIR.cmd. El entorno está separado de instalaciones anteriores; no hay que iniciar sesión en Spotify ni proporcionar credenciales. La selección de destino y preferencias se guardan localmente. Los archivos locales no se suben.
+
+## Pruebas y compilación
+
+    $env:QT_QPA_PLATFORM = "offscreen"
+    .\.entorno\Scripts\python.exe -B -m unittest -v
+    .\.entorno\Scripts\python.exe -m pip install -r requirements-build.txt
+    .\.entorno\Scripts\python.exe -m PyInstaller --clean --noconfirm SpoMusic.spec
+
+Verificacion previa a publicar: 31/31 pruebas locales aprobadas en Windows el 31 de diciembre de 2026.
+
+Las pruebas usan fichas de ejemplo, audio WAV sintético, simulaciones de red y archivos temporales. No se descargan canciones para las pruebas.
+
+El 27 de diciembre de 2026 se construyó la versión 0.2.1.5 con Python 3.15.2 y PyInstaller 6.22.3. Para este repositorio solo se adaptaron las rutas de empaquetado y lanzadores a una ubicación independiente; el núcleo Python y los recursos visuales se conservaron byte por byte. El manifiesto SOURCE_SHA256.txt permite comprobar esos archivos.
+
+**Distribución:** esta publicación es de código fuente. No incluye el ejecutable previo sin verificar las obligaciones de redistribución de cada dependencia empaquetada. Los servicios externos y sus interfaces pueden cambiar; la versión preservada no implica garantía de funcionamiento futuro.
+
+## Licencia y autoría
+
+Copyright (C) 2026 FaelWTF (Rafael Teherán García). Código propio e identidad visual de SpoMusic bajo **GPL-3.0-only**. Esta licencia no concede derechos sobre las marcas de terceros. Véase [LICENSE](LICENSE) y [avisos de terceros](THIRD_PARTY_NOTICES.md). Los componentes de terceros mantienen sus licencias originales; no se atribuyen a FaelWTF.
+
+Este proyecto se desarrolla de manera independiente y no requiere Sunnify.
+
+## Contacto
+
+Los usos permitidos por GPL-3.0-only no requieren autorizacion adicional. Para solicitudes fuera del alcance de la licencia, permisos especiales o consultas sobre la identidad visual de SpoMusic, escribe a **bmw16bmx@gmail.com**.
