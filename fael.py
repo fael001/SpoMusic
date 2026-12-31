@@ -145,7 +145,7 @@ class Ventana(QWidget):
     def __init__(self,config=None):
         super().__init__()
         self.setObjectName('root')
-        self.setWindowTitle('SpoMusic · Edición Visual 0.2.1.5')
+        self.setWindowTitle('SpoMusic 0.2.1.5')
         self.art=Path(__file__).resolve().parent/'art'
         self.setWindowIcon(QIcon(str(self.art/'SpoMusic.ico')))
         self.setStyleSheet(CSS)
@@ -191,7 +191,7 @@ class Ventana(QWidget):
         self.logo.setToolTip('SpoMusic · Identidad visual')
         brand=box(top,True,2)
         brand.addWidget(self.logo)
-        brand.addWidget(label('FAELWTF  /  EDICIÓN VISUAL 0.2.1.5','cap'))
+        brand.addWidget(label('FAELWTF  /  0.2.1.5','cap'))
         top.addStretch()
         self.files=button('＋  Archivos locales',self.archivos)
         self.ajustes=button('⚙  Ajustes',self.configurar)

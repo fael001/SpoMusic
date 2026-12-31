@@ -1,8 +1,8 @@
-# SpoMusic 0.2.1.5 — Edición Visual
+# SpoMusic 0.2.1.5
 
 ![SpoMusic](art/word.png)
 
-Aplicación de escritorio independiente de FaelWTF para Windows. Esta publicación conserva el código de la versión de la emisora (edición visual con corrección de red/HTTPS), sus recursos gráficos y las pruebas disponibles.
+Aplicación de escritorio independiente de FaelWTF para Windows. Esta publicación conserva el código de la versión de la emisora (versión con corrección de red/HTTPS), sus recursos gráficos y las pruebas disponibles.
 
 ## Funciones
 
@@ -34,7 +34,7 @@ Verificacion previa a publicar: 31/31 pruebas locales aprobadas en Windows el 31
 
 Las pruebas usan fichas de ejemplo, audio WAV sintético, simulaciones de red y archivos temporales. No se descargan canciones para las pruebas.
 
-El 27 de diciembre de 2026 se construyó la versión 0.2.1.5 con Python 3.15.2 y PyInstaller 6.22.3. Para este repositorio solo se adaptaron las rutas de empaquetado y lanzadores a una ubicación independiente; el núcleo Python y los recursos visuales se conservaron byte por byte. El manifiesto SOURCE_SHA256.txt permite comprobar esos archivos.
+El 27 de diciembre de 2026 se construyó la versión 0.2.1.5 con Python 3.15.2 y PyInstaller 6.22.3. Para este repositorio solo se adaptaron las rutas de empaquetado y lanzadores a una ubicación independiente y se simplificaron exclusivamente las cadenas visibles de nombre/versión, sin cambiar la funcionalidad. Los recursos gráficos y la configuración interna se conservaron. El manifiesto SOURCE_SHA256.txt permite comprobar esos archivos.
 
 **Distribución:** esta publicación es de código fuente. No incluye el ejecutable previo sin verificar las obligaciones de redistribución de cada dependencia empaquetada. Los servicios externos y sus interfaces pueden cambiar; la versión preservada no implica garantía de funcionamiento futuro.
 
