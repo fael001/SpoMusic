@@ -12,6 +12,12 @@ Aplicación de escritorio independiente de FaelWTF para Windows. Esta publicaci�
 
 **Uso responsable:** utiliza exclusivamente archivos propios, de dominio público o para los que dispongas de autorización de descarga y conversión, y respeta las condiciones de cada plataforma. El acceso a metadatos no otorga derechos sobre las grabaciones, portadas ni letras. La aplicación no es un servicio de Spotify ni de YouTube.
 
+## Instalar en Windows
+
+Descarga [SpoMusic-Setup-0.2.1.5.exe](https://github.com/fael001/SpoMusic/releases/download/v0.2.1.5/SpoMusic-Setup-0.2.1.5.exe). Instalador online para Windows x64 (descarga aproximada: 145 MB; se requieren 650 MB libres). No necesitas Python previo ni permisos de administrador. Puedes seleccionar una carpeta local escribible: se crea dentro una carpeta SpoMusic (ruta total de hasta 80 caracteres); los accesos directos de escritorio e Inicio son opcionales. Se desinstala desde Aplicaciones instaladas, conservando archivos nuevos o modificados y preferencias.
+
+**No firmado digitalmente.** Comprueba [SHA256SUMS.txt](https://github.com/fael001/SpoMusic/releases/download/v0.2.1.5/SHA256SUMS.txt). Descarga solamente desde este repositorio y no desactives la protección de Windows. Las dependencias se descargan directamente desde sus sitios oficiales y conservan sus licencias; no hay binarios de terceros en el instalador. [Fuentes correspondientes y documentación de compilación del instalador](https://github.com/fael001/SpoMusic/releases/download/v0.2.1.5/SpoMusic-Setup-0.2.1.5-fuentes.zip).
+
 ## Ejecutar desde el código fuente
 
 Windows x64; Python 3.11 o posterior. En PowerShell, dentro del repositorio:
@@ -36,7 +42,7 @@ Las pruebas usan fichas de ejemplo, audio WAV sintético, simulaciones de red y 
 
 El 27 de diciembre de 2026 se construyó la versión 0.2.1.5 con Python 3.15.2 y PyInstaller 6.22.3. Para este repositorio solo se adaptaron las rutas de empaquetado y lanzadores a una ubicación independiente y se simplificaron exclusivamente las cadenas visibles de nombre/versión, sin cambiar la funcionalidad. Los recursos gráficos y la configuración interna se conservaron. El manifiesto SOURCE_SHA256.txt permite comprobar esos archivos.
 
-**Distribución:** esta publicación es de código fuente. No incluye el ejecutable previo sin verificar las obligaciones de redistribución de cada dependencia empaquetada. Los servicios externos y sus interfaces pueden cambiar; la versión preservada no implica garantía de funcionamiento futuro.
+**Distribución:** el árbol de este repositorio y su ZIP original siguen siendo de código fuente. El instalador online se distribuye aparte en Releases, sin binarios de dependencias externas; no se publica el ejecutable previo con dependencias empaquetadas. Los servicios externos y sus interfaces pueden cambiar; la versión preservada no implica garantía de funcionamiento futuro.
 
 ## Licencia y autoría
 
