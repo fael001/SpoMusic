@@ -1,16 +1,18 @@
 """FAEL Audio para Windows. Interfaz y cola de trabajos."""
-import os, sys, threading, json
+import os, sys, threading, json, html
 from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlencode
-from PyQt6.QtCore import Qt, QObject, pyqtSignal, QUrl, QSize, QSettings, QTimer, QPropertyAnimation, QEasingCurve
+from PyQt6.QtCore import Qt, QObject, pyqtSignal, QUrl, QSize, QSettings, QTimer, QPropertyAnimation, QEasingCurve, QTranslator, QLibraryInfo
 from PyQt6.QtGui import QIcon,QDesktopServices,QColor,QPainter,QPen,QLinearGradient,QFont,QPixmap,QImage
 from PyQt6.QtWidgets import (QApplication,QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,
     QTableWidget,QTableWidgetItem,QHeaderView,QAbstractItemView,QFileDialog,QComboBox,QCheckBox,QProgressBar,
-    QDialog,QFormLayout,QMessageBox,QFrame,QGraphicsOpacityEffect)
+    QDialog,QFormLayout,QMessageBox,QFrame,QGraphicsOpacityEffect,QPlainTextEdit)
 import catalogo as cat
 import motor as m
+from idiomas import tr, LANGS
+import actualizaciones as updates
 
 CSS=''' 
 QWidget {font-family:"Segoe UI Variable","Segoe UI";font-size:13px;color:#f4f2f8}
@@ -46,8 +48,13 @@ QProgressBar::chunk {border-radius:4px;background:qlineargradient(x1:0,y1:0,x2:1
 QScrollBar:vertical {width:10px;background:#1a1822}
 QScrollBar::handle:vertical {background:#554665;min-height:28px;border-radius:5px}
 QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0}
+QPlainTextEdit {background:#191820;color:#f4f2f8;border:1px solid #423b50;border-radius:9px;padding:8px;selection-background-color:#7844da}
 QToolTip {background:#211a2e;color:#f4f0ff;border:1px solid #8059c4;padding:7px}
 '''
+def safe_tip(txt):
+    txt=str(txt)
+    return '<qt>'+html.escape(txt).replace('\n','<br>')+'</qt>' if any(c in txt for c in '<>&') else txt
+
 def label(txt,style=''):
     w=QLabel(txt)
     w.setTextFormat(Qt.TextFormat.PlainText)
@@ -140,12 +147,13 @@ class Eventos(QObject):
     fin=pyqtSignal(int,object)
     arte=pyqtSignal(str,bytes)
     previa=pyqtSignal(object,object,object)
+    actualizacion=pyqtSignal(object,object,bool)
 
 class Ventana(QWidget):
     def __init__(self,config=None):
         super().__init__()
         self.setObjectName('root')
-        self.setWindowTitle('SpoMusic 0.2.1.5')
+        self.setWindowTitle('SpoMusic '+updates.VERSION)
         self.art=Path(__file__).resolve().parent/'art'
         self.setWindowIcon(QIcon(str(self.art/'SpoMusic.ico')))
         self.setStyleSheet(CSS)
@@ -157,6 +165,13 @@ class Ventana(QWidget):
             for key in ('dir','fmt','kbps','estilo','freq','num','letras'):
                 if not self.cfg.contains(key) and old.contains(key):
                     self.cfg.setValue(key,old.value(key))
+        self.lang=self.cfg.value('idioma','es')
+        if self.lang not in dict(LANGS): self.lang='es'
+        self.qt_translator=QTranslator(self)
+        self.instalar_traduccion_qt()
+        self.update_pool=ThreadPoolExecutor(1)
+        self.checking_update=False
+        self.available_update=None
         self.ruta=Path(self.cfg.value('dir',str(Path.home()/'Music'/'FAEL Audio')))
         self.datos=[]
         self.rutas={}
@@ -169,6 +184,7 @@ class Ventana(QWidget):
         self.s.estado.connect(self.estado)
         self.s.fin.connect(self.fin)
         self.s.arte.connect(self.arte)
+        self.s.actualizacion.connect(self.resultado_actualizacion)
         self.actual=''
         self.arte_cache={}
         self.previa_clave=None
@@ -185,43 +201,50 @@ class Ventana(QWidget):
         root.setContentsMargins(25,18,25,20)
         root.setSpacing(15)
         top=box(root)
-        self.logo=label('')
+        self.logo=self.l('')
         mark=marca_integrada(self.art/'word.png')
         self.logo.setPixmap(mark.scaled(216,78,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
-        self.logo.setToolTip('SpoMusic · Identidad visual')
+        self.ui_tip(self.logo,'SpoMusic · Identidad visual')
         brand=box(top,True,2)
         brand.addWidget(self.logo)
-        brand.addWidget(label('FAELWTF  /  0.2.1.5','cap'))
+        brand.addWidget(self.l('FAELWTF  /  '+updates.VERSION,'cap'))
         top.addStretch()
-        self.files=button('＋  Archivos locales',self.archivos)
-        self.ajustes=button('⚙  Ajustes',self.configurar)
+        self.language=QComboBox()
+        for code,name in LANGS: self.language.addItem(name,code)
+        self.language.setCurrentIndex(self.language.findData(self.lang))
+        self.ui_tip(self.language,'Idioma')
+        self.language.currentIndexChanged.connect(self.cambiar_idioma)
+        top.addWidget(self.language)
+        self.files=self.b('＋  Archivos locales',self.archivos)
+        self.ajustes=self.b('⚙  Ajustes',self.configurar)
         top.addWidget(self.files)
         top.addWidget(self.ajustes)
         main=box(root,False,16)
         left=card(main,1)
-        left.addWidget(label('01  /  BIBLIOTECA','cap'))
-        left.addWidget(label('Importar desde Spotify','title'))
+        left.addWidget(self.l('01  /  BIBLIOTECA','cap'))
+        left.addWidget(self.l('Importar desde Spotify','title'))
         link=box(left)
         self.url=QLineEdit()
         self.url.setClearButtonEnabled(True)
-        self.url.setPlaceholderText('Pega un enlace de canción, álbum o playlist')
+        self.url.setProperty('ui_placeholder','Pega un enlace de canción, álbum o playlist')
+        self.url.setPlaceholderText(self.t('Pega un enlace de canción, álbum o playlist'))
         self.url.returnPressed.connect(self.analizar)
         self.url.textChanged.connect(self.preparar_previa)
         link.addWidget(self.url,1)
-        self.go=button('Analizar',self.analizar,True)
+        self.go=self.b('Analizar',self.analizar,True)
         link.addWidget(self.go)
         line=box(left)
-        self.cuenta=label('Cola vacía','cap')
+        self.cuenta=self.l('Cola vacía','cap')
         line.addWidget(self.cuenta)
         line.addStretch()
-        self.todos=button('Todas',lambda:self.marcar(True))
-        self.ninguna=button('Ninguna',lambda:self.marcar(False))
-        self.clear=button('Limpiar',self.limpiar)
+        self.todos=self.b('Todas',lambda:self.marcar(True))
+        self.ninguna=self.b('Ninguna',lambda:self.marcar(False))
+        self.clear=self.b('Limpiar',self.limpiar)
         for b in (self.todos,self.ninguna,self.clear):
             b.setStyleSheet('font-size:12px;padding:5px 9px')
             line.addWidget(b)
         self.tabla=QTableWidget(0,3)
-        self.tabla.setHorizontalHeaderLabels(['  Canción','Artista','Estado'])
+        self.traducir_cabeceras()
         self.tabla.verticalHeader().hide()
         self.tabla.verticalHeader().setDefaultSectionSize(47)
         self.tabla.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -238,22 +261,22 @@ class Ventana(QWidget):
         self.tabla.itemChanged.connect(self.contar)
         self.tabla.cellDoubleClicked.connect(self.abrir)
         left.addWidget(self.tabla,1)
-        self.vacio=label('Selecciona un enlace o un archivo de tu equipo.\nAquí aparecerán las canciones que puedes guardar.','empty')
+        self.vacio=self.l('Selecciona un enlace o un archivo de tu equipo.\nAquí aparecerán las canciones que puedes guardar.','empty')
         self.vacio.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.vacio.setParent(self.tabla.viewport())
         self.vacio.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.tabla.viewport().installEventFilter(self)
         out=box(left)
-        self.folder=button('Destino',self.carpeta)
+        self.folder=self.b('Destino',self.carpeta)
         out.addWidget(self.folder)
-        self.dest=label('','sub')
+        self.dest=self.l('','sub')
         self.dest.setMinimumWidth(1)
         out.addWidget(self.dest,1)
-        out.addWidget(button('Abrir carpeta',self.abrir_carpeta))
+        out.addWidget(self.b('Abrir carpeta',self.abrir_carpeta))
         right=card(main)
         right.parentWidget().setFixedWidth(318)
-        right.addWidget(label('02  /  VISTA PREVIA','cap'))
-        self.cover=label('')
+        right.addWidget(self.l('02  /  VISTA PREVIA','cap'))
+        self.cover=self.l('')
         self.cover.setFixedSize(272,210)
         self._cover_opacity=QGraphicsOpacityEffect(self.cover)
         self._cover_opacity.setOpacity(1.0)
@@ -264,13 +287,14 @@ class Ventana(QWidget):
         self.cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.cover.setPixmap(self.placeholder.scaled(272,210,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
         right.addWidget(self.cover)
-        self.titulo=label('Sin selección','title')
-        self.artista=label('Elige una canción de la cola','sub')
+        self.titulo=self.l('Sin selección','title')
+        self.artista=self.l('Elige una canción de la cola','sub')
         for l in (self.titulo,self.artista):
             l.setFixedWidth(272)
+            l.setWordWrap(True)
             right.addWidget(l)
         right.addStretch()
-        right.addWidget(label('FORMATO DE SALIDA','cap'))
+        right.addWidget(self.l('FORMATO DE SALIDA','cap'))
         choices=box(right)
         self.fmt=combo(list(m.CODECS),self.cfg.value('fmt','MP3'))
         self.kbps=combo([x+' kbps' for x in m.RATES],self.cfg.value('kbps','192 kbps'))
@@ -283,14 +307,72 @@ class Ventana(QWidget):
         self.progreso.setRange(0,1)
         self.progreso.setValue(0)
         right.addWidget(self.progreso)
-        self.start=button('Guardar selección',self.iniciar,True)
+        self.start=self.b('Guardar',self.iniciar,True)
         right.addWidget(self.start)
-        self.info=label('Listo. Usa archivos y fuentes con permiso de descarga.','sub')
+        self.info=self.l('Listo. Usa archivos y fuentes con permiso de descarga.','sub')
         self.info.setObjectName('status')
         self.info.setWordWrap(True)
-        self.info.setFixedHeight(42)
+        self.info.setMinimumHeight(42)
         root.addWidget(self.info)
+        self.update_bar=QFrame()
+        row=QHBoxLayout(self.update_bar)
+        row.setContentsMargins(0,0,0,0)
+        self.actualizacion_aviso=self.l('Nueva versión disponible','sub')
+        row.addWidget(self.actualizacion_aviso,1)
+        row.addWidget(self.b('Ver cambios',self.mostrar_actualizacion))
+        row.addWidget(self.b('Cerrar',self.update_bar.hide))
+        root.addWidget(self.update_bar)
+        self.update_bar.hide()
         self.actualizar_destino()
+        self.contar()
+        if config is None and self.cfg.value('actualizaciones_auto',True,type=bool):
+            self.update_timer=QTimer(self)
+            self.update_timer.setSingleShot(True)
+            self.update_timer.timeout.connect(lambda:self.buscar_actualizacion(False))
+            self.update_timer.start(1400)
+    def t(self,text):
+        return tr(text,self.lang)
+    def l(self,text,style=''):
+        w=label(self.t(text),style)
+        if text: w.setProperty('ui_source',text)
+        return w
+    def b(self,text,callback,main=False):
+        w=button(self.t(text),callback,main)
+        if text: w.setProperty('ui_source',text)
+        return w
+    def ui_text(self,w,text):
+        w.setProperty('ui_source',text)
+        w.setText(self.t(text))
+    def ui_tip(self,w,text):
+        w.setProperty('ui_tip',text)
+        w.setToolTip(safe_tip(self.t(text)))
+    def traducir_cabeceras(self):
+        self.tabla.setHorizontalHeaderLabels([self.t(x) for x in ('  Canción','Artista','Estado')])
+    def instalar_traduccion_qt(self):
+        app=QApplication.instance()
+        app.removeTranslator(self.qt_translator)
+        suffix={'es':'es','en':'en','pt-BR':'pt_BR','fr':'fr','ru':'ru','zh-CN':'zh_CN','zh-TW':'zh_TW','ja':'ja'}.get(self.lang,self.lang)
+        path=QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+        if self.qt_translator.load('qtbase_'+suffix,path):
+            app.installTranslator(self.qt_translator)
+    def cambiar_idioma(self,index):
+        lang=self.language.itemData(index)
+        if lang not in dict(LANGS) or lang==self.lang: return
+        self.lang=lang
+        self.cfg.setValue('idioma',lang)
+        self.cfg.sync()
+        self.instalar_traduccion_qt()
+        for w in self.findChildren(QWidget):
+            source=w.property('ui_source')
+            if source is not None and hasattr(w,'setText'): w.setText(self.t(source))
+            tip=w.property('ui_tip')
+            if tip is not None: w.setToolTip(safe_tip(self.t(tip)))
+            placeholder=w.property('ui_placeholder')
+            if placeholder is not None: w.setPlaceholderText(self.t(placeholder))
+        self.traducir_cabeceras()
+        for i in range(self.tabla.rowCount()):
+            item=self.tabla.item(i,2)
+            if item is not None: self.estado(i,item.data(Qt.ItemDataRole.UserRole) or '')
         self.contar()
     def eventFilter(self,obj,e):
         if hasattr(self,'vacio') and obj==self.tabla.viewport() and e.type()==e.Type.Resize:
@@ -299,10 +381,11 @@ class Ventana(QWidget):
     def formato(self):
         self.kbps.setEnabled(not self.pendientes and self.fmt.currentText() not in ('FLAC','WAV'))
     def actualizar_destino(self):
-        self.dest.setToolTip(str(self.ruta))
+        self.dest.setToolTip(safe_tip(str(self.ruta)))
+        self.dest.setProperty('ui_source',None)
         self.dest.setText(self.dest.fontMetrics().elidedText(str(self.ruta),Qt.TextElideMode.ElideMiddle,295))
     def carpeta(self):
-        d=QFileDialog.getExistingDirectory(self,'Carpeta de destino',str(self.ruta))
+        d=QFileDialog.getExistingDirectory(self,self.t('Carpeta de destino'),str(self.ruta),QFileDialog.Option.DontUseNativeDialog)
         if d:
             self.ruta=Path(d)
             self.cfg.setValue('dir',d)
@@ -312,33 +395,102 @@ class Ventana(QWidget):
             self.ruta.mkdir(exist_ok=True,parents=True)
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.ruta)))
         except OSError as exc:
-            self.info.setText(str(exc))
+            self.ui_text(self.info,'Error · '+str(exc))
     def configurar(self):
         dlg=QDialog(self)
-        dlg.setWindowTitle('Ajustes de SpoMusic')
+        dlg.setWindowTitle(self.t('Ajustes de SpoMusic'))
         dlg.setMinimumWidth(460)
         form=QFormLayout(dlg)
         form.setSpacing(16)
-        estilo=combo(m.NOMBRES,self.cfg.value('estilo',m.NOMBRES[0]))
-        freq=combo(['Original','44100','48000'],self.cfg.value('freq','Original'))
-        num=QCheckBox('Numerar las pistas')
+        estilo=QComboBox()
+        for value in m.NOMBRES: estilo.addItem(self.t(value),value)
+        estilo.setCurrentIndex(max(0,estilo.findData(self.cfg.value('estilo',m.NOMBRES[0]))))
+        freq=QComboBox()
+        for value in ('Original','44100','48000'): freq.addItem(self.t(value),value)
+        freq.setCurrentIndex(max(0,freq.findData(self.cfg.value('freq','Original'))))
+        num=QCheckBox(self.t('Numerar las pistas'))
         num.setChecked(self.cfg.value('num',True,type=bool))
-        letras=QCheckBox('Buscar letras en LRCLIB')
+        letras=QCheckBox(self.t('Buscar letras en LRCLIB'))
         letras.setChecked(self.cfg.value('letras',False,type=bool))
-        form.addRow('Nombre',estilo)
-        form.addRow('Frecuencia en Hz',freq)
+        form.addRow(self.t('Nombre'),estilo)
+        form.addRow(self.t('Frecuencia en Hz'),freq)
         form.addRow(num)
         form.addRow(letras)
-        help=label('Las letras son opcionales. Si activas esta opción se envían el título, artista, álbum y duración a LRCLIB. Opus usa 48 kHz.','sub')
+        automatic=QCheckBox(self.t('Comprobar al iniciar'))
+        automatic.setChecked(self.cfg.value('actualizaciones_auto',True,type=bool))
+        form.addRow(automatic)
+        manual=self.b('Buscar actualizaciones',lambda:self.buscar_actualizacion(True))
+        form.addRow(manual)
+        update_status=self.l('','sub')
+        update_status.setWordWrap(True)
+        form.addRow(update_status)
+        self.settings_update_status=update_status
+        help=self.l('Las letras son opcionales. Si activas esta opción se envían el título, artista, álbum y duración a LRCLIB. Opus usa 48 kHz.','sub')
         help.setWordWrap(True)
         form.addRow(help)
         buttons=QHBoxLayout()
-        buttons.addWidget(button('Cancelar',dlg.reject))
-        buttons.addWidget(button('Guardar',dlg.accept,True))
+        buttons.addWidget(self.b('Cancelar',dlg.reject))
+        buttons.addWidget(self.b('Guardar',dlg.accept,True))
         form.addRow(buttons)
-        if dlg.exec():
-            for k,v in [('estilo',estilo.currentText()),('freq',freq.currentText()),('num',num.isChecked()),('letras',letras.isChecked())]:
+        result=dlg.exec()
+        self.settings_update_status=None
+        if result:
+            for k,v in [('estilo',estilo.currentData()),('freq',freq.currentData()),('num',num.isChecked()),('letras',letras.isChecked()),('actualizaciones_auto',automatic.isChecked())]:
                 self.cfg.setValue(k,v)
+            self.cfg.sync()
+    def buscar_actualizacion(self,manual=True):
+        if not manual and not self.cfg.value('actualizaciones_auto',True,type=bool): return
+        if self.checking_update:
+            if manual: self.ui_text(self.info,'Buscando actualizaciones…')
+            self.manual_update=self.manual_update or manual
+            return
+        self.checking_update=True
+        self.manual_update=manual
+        if manual: self.ui_text(self.info,'Buscando actualizaciones…')
+        def job():
+            try:
+                result=updates.consultar()
+                self.s.actualizacion.emit(result,None,manual)
+            except Exception:
+                try: self.s.actualizacion.emit(None,True,manual)
+                except RuntimeError: pass
+        self.update_pool.submit(job)
+    def update_status(self,text):
+        self.ui_text(self.info,text)
+        w=getattr(self,'settings_update_status',None)
+        if w is not None: self.ui_text(w,text)
+    def resultado_actualizacion(self,result,error,manual):
+        self.checking_update=False
+        manual=manual or getattr(self,'manual_update',False)
+        if error:
+            if manual: self.update_status('No se pudo comprobar la actualización.')
+            return
+        if result is None:
+            self.available_update=None
+            self.update_bar.hide()
+            if manual: self.update_status('No hay actualizaciones disponibles.')
+            return
+        self.available_update=result
+        if manual: self.update_status('Nueva versión disponible')
+        self.update_bar.show()
+        if manual: self.mostrar_actualizacion()
+    def mostrar_actualizacion(self):
+        rel=self.available_update
+        if rel is None: return
+        dlg=QDialog(self)
+        dlg.setWindowTitle(self.t('Nueva versión disponible'))
+        dlg.resize(560,440)
+        layout=QVBoxLayout(dlg)
+        layout.addWidget(label(self.t('Versión actual: {current}\nNueva versión: {version}').format(current=updates.VERSION,version=rel.version),'title'))
+        layout.addWidget(self.l('Cambios de la versión','cap'))
+        notes=QPlainTextEdit()
+        notes.setReadOnly(True)
+        notes.setPlainText(rel.notas or self.t('No hay notas de la versión.'))
+        layout.addWidget(notes,1)
+        buttons=box(layout)
+        buttons.addWidget(self.b('Cerrar',dlg.reject))
+        buttons.addWidget(self.b('Abrir publicación oficial',lambda:QDesktopServices.openUrl(QUrl(rel.url)),True))
+        dlg.exec()
     def preparar_previa(self, texto):
         self.previa_timer.stop()
         if self.cargando or self.pendientes:
@@ -354,8 +506,8 @@ class Ventana(QWidget):
         self.previa_clave=clave
         self.actual=''
         self.cover.setPixmap(self.placeholder.scaled(272,210,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
-        self.titulo.setText('Cargando portada…')
-        self.artista.setText('Consultando ficha pública')
+        self.ui_text(self.titulo,'Cargando portada…')
+        self.ui_text(self.artista,'Consultando ficha pública')
         if clave in self.previa_cache:
             pista,datos=self.previa_cache[clave]
             self.mostrar_previa(clave,pista,datos)
@@ -404,11 +556,13 @@ class Ventana(QWidget):
             return
         if pista is None:
             if not self.actual:
-                self.titulo.setText('Vista previa no disponible')
-                self.artista.setText('Pulsa Analizar para reintentar')
+                self.ui_text(self.titulo,'Vista previa no disponible')
+                self.ui_text(self.artista,'Pulsa Analizar para reintentar')
             return
         for l,v in ((self.titulo,pista.titulo),(self.artista,pista.artista)):
-            l.setToolTip(v)
+            l.setProperty('ui_source',None)
+            l.setProperty('ui_tip',None)
+            l.setToolTip(safe_tip(v))
             l.setText(l.fontMetrics().elidedText(v,Qt.TextElideMode.ElideRight,268))
         self.actual=pista.imagen
         if datos:
@@ -421,17 +575,17 @@ class Ventana(QWidget):
             return
         valores=self.url.text().split()
         if not valores:
-            self.info.setText('Pega un enlace de Spotify en el campo superior.')
+            self.ui_text(self.info,'Pega un enlace de Spotify en el campo superior.')
             return
         self.cargar(valores,False)
     def archivos(self):
-        rutas,_=QFileDialog.getOpenFileNames(self,'Importar audio o vídeo','','Multimedia (*.mp3 *.m4a *.wav *.flac *.opus *.ogg *.mp4 *.mkv *.mov *.webm *.aac)')
+        rutas,_=QFileDialog.getOpenFileNames(self,self.t('Importar audio o vídeo'),'',self.t('Multimedia')+' (*.mp3 *.m4a *.wav *.flac *.opus *.ogg *.mp4 *.mkv *.mov *.webm *.aac)',options=QFileDialog.Option.DontUseNativeDialog)
         if rutas:
             self.cargar(rutas,True)
     def cargar(self,valores,local):
         self.cargando=True
         self.bloquear(True)
-        self.info.setText('Leyendo archivos…' if local else 'Consultando fichas públicas de Spotify…')
+        self.ui_text(self.info,'Leyendo archivos…' if local else 'Consultando fichas públicas de Spotify…')
         def tarea():
             filas,avisos=[],[]
             for valor in valores:
@@ -461,8 +615,9 @@ class Ventana(QWidget):
             self.datos.append((grupo,t))
             self.tabla.insertRow(i)
             for j,txt in enumerate((t.titulo,t.artista or '—','Pendiente')):
-                item=QTableWidgetItem(txt)
-                item.setToolTip(txt)
+                item=QTableWidgetItem(self.t(txt) if j==2 else txt)
+                item.setToolTip(safe_tip(self.t(txt) if j==2 else txt))
+                if j==2: item.setData(Qt.ItemDataRole.UserRole,txt)
                 if j==0:
                     item.setCheckState(Qt.CheckState.Checked)
                 self.tabla.setItem(i,j,item)
@@ -473,8 +628,8 @@ class Ventana(QWidget):
         if len(self.datos)>inicio:
             self.tabla.setCurrentCell(inicio,0)
             self.url.clear()
-        self.info.setText(f'{len(self.datos)-inicio} pistas nuevas. '+' '.join(avisos)[:210])
-        self.info.setToolTip('\n'.join(avisos))
+        self.ui_text(self.info,f'Pistas nuevas: {len(self.datos)-inicio}. '+'\n'.join(avisos)[:210])
+        self.ui_tip(self.info,'\n'.join(avisos))
         self.contar()
     def marcar(self,valor):
         self.tabla.blockSignals(True)
@@ -486,10 +641,10 @@ class Ventana(QWidget):
         return [i for i in range(len(self.datos)) if self.tabla.item(i,0).checkState()==Qt.CheckState.Checked]
     def contar(self,*args):
         n=len(self.elegidas())
-        self.cuenta.setText(f'COLA   /   {n} DE {len(self.datos)}')
+        self.ui_text(self.cuenta,f'COLA   /   {n} DE {len(self.datos)}')
         self.start.setEnabled(bool(self.pendientes) or (n>0 and not self.cargando))
         if not self.pendientes:
-            self.start.setText(f'Guardar selección ({n})' if n else 'Guardar selección')
+            self.ui_text(self.start,f'Guardar ({n})' if n else 'Guardar')
     def limpiar(self):
         self.datos.clear()
         self.rutas.clear()
@@ -498,14 +653,17 @@ class Ventana(QWidget):
         self.progreso.setValue(0)
         self.ver(-1)
         self.contar()
-        self.info.setText('Cola vacía. Los archivos guardados se conservan.')
+        self.ui_text(self.info,'Cola vacía. Los archivos guardados se conservan.')
     def ver(self,i,*args):
         self.previa_timer.stop()
         self.previa_clave=None
         t=self.datos[i][1] if 0<=i<len(self.datos) else None
         for l,v in [(self.titulo,t.titulo if t else 'Sin selección'),(self.artista,t.artista if t else 'Elige una canción de la cola')]:
-            l.setToolTip(v)
-            l.setText(l.fontMetrics().elidedText(v,Qt.TextElideMode.ElideRight,268))
+            l.setProperty('ui_source',None if t else v)
+            l.setProperty('ui_tip',None if t else v)
+            rendered=v if t else self.t(v)
+            l.setToolTip(safe_tip(rendered))
+            l.setText(l.fontMetrics().elidedText(rendered,Qt.TextElideMode.ElideRight,268))
         self.actual=(t.imagen or ('track:'+t.codigo if not t.archivo else '')) if t else ''
         self.cover.setPixmap(self.placeholder.scaled(272,210,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
         url=self.actual
@@ -550,7 +708,7 @@ class Ventana(QWidget):
     def iniciar(self):
         if self.pendientes:
             self.parar.set()
-            self.info.setText('Deteniendo. Se esperará a que finalicen las solicitudes activas.')
+            self.ui_text(self.info,'Deteniendo. Se esperará a que finalicen las solicitudes activas.')
             return
         ids=self.elegidas()
         if not ids or self.cargando:
@@ -567,8 +725,8 @@ class Ventana(QWidget):
         self.progreso.setRange(0,len(ids))
         self.progreso.setValue(0)
         self.bloquear(True)
-        self.start.setText('Detener')
-        self.info.setText('Procesando la selección. Puedes detener la cola y retomarla después.')
+        self.ui_text(self.start,'Detener')
+        self.ui_text(self.info,'Procesando la selección. Puedes detener la cola y retomarla después.')
         def tarea(i,grupo,t):
             try:
                 dest=opt.destino/m.limpiar(grupo) if grupo else opt.destino
@@ -584,8 +742,9 @@ class Ventana(QWidget):
     def estado(self,i,txt):
         item=self.tabla.item(i,2)
         self.tabla.blockSignals(True)
-        item.setText(txt)
-        item.setToolTip(txt)
+        item.setData(Qt.ItemDataRole.UserRole,txt)
+        item.setText(self.t(txt))
+        item.setToolTip(safe_tip(self.t(txt)))
         item.setForeground(QColor('#ff9da4' if txt.startswith('Error') else '#c5a7ff'))
         self.tabla.blockSignals(False)
     def fin(self,i,result):
@@ -602,17 +761,20 @@ class Ventana(QWidget):
         if not self.pendientes:
             self.bloquear(False)
             nota=f' {self.incompletas} con datos pendientes.' if self.incompletas else ''
-            self.info.setText(f'{self.bien} de {self.progreso.maximum()} guardadas.{nota} Pasa el cursor por el estado para ver detalles.')
+            self.ui_text(self.info,f'{self.bien} de {self.progreso.maximum()} guardadas.{nota} Pasa el cursor por el estado para ver detalles.')
     def closeEvent(self,event):
         if self.pendientes or self.cargando:
             self.parar.set()
-            self.info.setText('Esperando el cierre de los trabajos. Vuelve a cerrar al finalizar.')
+            self.ui_text(self.info,'Esperando el cierre de los trabajos. Vuelve a cerrar al finalizar.')
             event.ignore()
         else:
             self.previa_timer.stop()
             self.previa_clave=None
             self.previa_pool.shutdown(wait=False,cancel_futures=True)
             self.pool.shutdown(wait=False,cancel_futures=True)
+            if hasattr(self,'update_timer'): self.update_timer.stop()
+            self.update_pool.shutdown(wait=False,cancel_futures=True)
+            QApplication.instance().removeTranslator(self.qt_translator)
             event.accept()
 
 if __name__=='__main__':
