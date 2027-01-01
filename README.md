@@ -1,5 +1,7 @@
 # SpoMusic 0.2.1.6
 
+[Español](README.md) · [English](README.en.md) · [Português (Brasil)](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md)
+
 ![SpoMusic](art/word.png)
 
 Aplicación de escritorio independiente de FaelWTF para Windows. Esta publicación conserva el código de la versión de la emisora (versión con corrección de red/HTTPS), sus recursos gráficos y las pruebas disponibles.
@@ -58,7 +60,7 @@ Verificación de la versión anterior 0.2.1.5: 31/31 pruebas locales aprobadas e
 
 Las pruebas usan fichas de ejemplo, audio WAV sintético, simulaciones de red y archivos temporales. No se descargan canciones para las pruebas.
 
-El 27 de diciembre de 2026 se construyó la versión 0.2.1.5 con Python 3.15.2 y PyInstaller 6.22.3. Para este repositorio solo se adaptaron las rutas de empaquetado y lanzadores a una ubicación independiente y se simplificaron exclusivamente las cadenas visibles de nombre/versión, sin cambiar la funcionalidad. Los recursos gráficos y la configuración interna se conservaron. El manifiesto SOURCE_SHA256.txt permite comprobar esos archivos.
+El 27 de diciembre de 2026 se construyó la versión 0.2.1.5 con Python 3.15.2 y PyInstaller 6.22.3. Para este repositorio solo se adaptaron las rutas de empaquetado y lanzadores a una ubicación independiente y se simplificaron exclusivamente las cadenas visibles de nombre/versión, sin cambiar la funcionalidad. Los recursos gráficos y la configuración interna se conservaron. El manifiesto SOURCE_SHA256.txt permite comprobar los archivos de la rama main, incluida esta documentación. La etiqueta v0.2.1.6 y los archivos de su release conservan las fuentes y huellas exactas de la compilación publicada. La documentación localizada se mantiene en main.
 
 **Distribución:** el repositorio contiene código fuente. El instalador online se publica por separado, sin binarios de dependencias externas; el ejecutable anterior con dependencias empaquetadas no se distribuye. Los servicios externos y sus interfaces pueden cambiar; la versión preservada no implica garantía de funcionamiento futuro.
 
